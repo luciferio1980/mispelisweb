@@ -257,6 +257,25 @@
       text-transform: uppercase;
     }
 
+    /* --- PAGINACIÓN --- */
+    .paginacion {
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+      gap: 10px; margin: 50px 0 10px;
+    }
+    .paginacion:empty { display: none; }
+
+    .pag-btn {
+      min-width: 48px; padding: 12px 16px; border-radius: 8px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text-main); font-family: 'Poppins', sans-serif; font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: background 0.3s ease, border-color 0.3s ease;
+    }
+    .pag-btn:not(:disabled):hover, .pag-btn:focus { background: rgba(255,255,255,0.18); border-color: var(--primary); outline: none; }
+    .pag-btn.activa, .pag-btn.activa:hover { background: var(--primary); border-color: var(--primary); cursor: default; }
+    .pag-btn:disabled { opacity: 0.35; cursor: default; }
+
+    .pag-info { width: 100%; text-align: center; color: var(--text-muted); font-size: 0.9rem; margin-top: 6px; }
+
     /* --- RESPONSIVE --- */
     @media (max-width: 768px) {
       header { flex-direction: column; gap: 15px; padding: 15px 5%; margin: 0 -5.5% 25px; }
@@ -1988,6 +2007,8 @@
 
 
       </div>
+
+    <nav id="paginacion" class="paginacion"></nav>
   </div>
 
   <div id="modal" onclick="cerrarDetalle()">
@@ -2038,13 +2059,74 @@
     }
 
     function buscarPeliculas() {
-      const f = document.getElementById('buscador').value.toLowerCase();
-      const p = document.getElementsByClassName('movie-container');
-      for (let item of p) {
-        const t = item.innerText.toLowerCase();
-        item.style.display = t.includes(f) ? "" : "none";
-      }
+      mostrarPantalla(1);
     }
+
+    // --- PAGINACIÓN: 100 títulos por pantalla ---
+    const POR_PANTALLA = 100;
+    let pantallaActual = 1;
+
+    function mostrarPantalla(n) {
+      const filtro = document.getElementById('buscador').value.trim().toLowerCase();
+      const hijos = document.querySelector('#contenido .grid').children;
+      const pantallaDe = new Map();   // elemento -> pantalla en la que se ve
+      let total = 0;
+      let separador = null;           // separador esperando a su primer título
+
+      for (const el of hijos) {
+        if (el.classList.contains('section-divider-3d')) { separador = el; continue; }
+        if (!el.textContent.toLowerCase().includes(filtro)) continue;
+        const p = Math.floor(total / POR_PANTALLA) + 1;
+        pantallaDe.set(el, p);
+        // El separador sale en la pantalla donde empieza su sección
+        if (separador) { pantallaDe.set(separador, p); separador = null; }
+        total++;
+      }
+
+      const pantallas = Math.max(1, Math.ceil(total / POR_PANTALLA));
+      pantallaActual = Math.min(Math.max(1, n), pantallas);
+      for (const el of hijos) {
+        el.style.display = pantallaDe.get(el) === pantallaActual ? "" : "none";
+      }
+      pintarPaginacion(pantallas, total);
+    }
+
+    function pintarPaginacion(pantallas, total) {
+      const nav = document.getElementById('paginacion');
+      nav.innerHTML = "";
+      if (pantallas <= 1) return;   // con una sola pantalla no se muestra nada
+
+      function boton(texto, destino, activa, desactivado) {
+        const b = document.createElement('button');
+        b.type = "button";
+        b.className = "pag-btn" + (activa ? " activa" : "");
+        b.textContent = texto;
+        if (activa) b.setAttribute('aria-current', 'page');
+        if (desactivado) b.disabled = true;
+        else if (!activa) b.onclick = function() { irAPantalla(destino); };
+        nav.appendChild(b);
+      }
+
+      boton("« Anterior", pantallaActual - 1, false, pantallaActual === 1);
+      for (let i = 1; i <= pantallas; i++) boton(String(i), i, i === pantallaActual, false);
+      boton("Siguiente »", pantallaActual + 1, false, pantallaActual === pantallas);
+
+      const desde = (pantallaActual - 1) * POR_PANTALLA + 1;
+      const hasta = Math.min(pantallaActual * POR_PANTALLA, total);
+      const info = document.createElement('div');
+      info.className = "pag-info";
+      info.textContent = "Pantalla " + pantallaActual + " de " + pantallas +
+                         " · títulos " + desde + "–" + hasta + " de " + total;
+      nav.appendChild(info);
+    }
+
+    function irAPantalla(n) {
+      mostrarPantalla(n);
+      sessionStorage.setItem("pantalla", pantallaActual);
+      window.scrollTo(0, 0);
+    }
+
+    mostrarPantalla(Number(sessionStorage.getItem("pantalla")) || 1);
   </script>
 </body>
 </html>
